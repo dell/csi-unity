@@ -69,7 +69,8 @@ parameters:
   # Optional: false
   # Examples: "APM000000001", "APM000000002"
   arrayId: <ARRAY_ID>
-  # storagePool - Defines storage pool. The value should be picked from the column labeled "CLI ID" of Pools in the Unisphere GUI.
+  # storagePool - Defines storage pool. Pick the value from the "CLI ID"
+  # column of Pools in the Unisphere GUI.
   # Allowed values: String
   # Default value: None
   # Optional: false
@@ -113,6 +114,8 @@ parameters:
   #   "ext4"
   #   "xfs"
   csi.storage.k8s.io/fstype: xfs
+  # Optional: set this only when explicitly requesting XFS V4 on a V4-capable node
+  # xfsFormatVersion: "v4"
 # Restrict provisioning to specific topologies
 # Allowed values: map of key-value pairs
 # Optional: false

@@ -78,7 +78,7 @@ var DriverSecret string
 // To maintain runid for Non debug mode. Note: CSI will not generate runid if CSI_DEBUG=false
 var runid int64
 
-// Update when the manifest version changes.
+// ManifestSemver contains the driver manifest semantic version.
 var ManifestSemver string
 
 // Manifest is the SP's manifest.
@@ -152,6 +152,7 @@ type service struct {
 	fcConnector          fcConnector // gobrick connectors
 	iscsiConnector       iSCSIConnector
 	validateProtocolOnce sync.Once
+	eventRecorder        *unityXFSEventRecorder
 }
 
 type iSCSIConnector interface {
@@ -293,6 +294,13 @@ func (s *service) BeforeServe(
 	s.iscsiClient = goiscsi.NewLinuxISCSI(iscsiOpts)
 
 	s.opts = opts
+	if s.mode == "node" {
+		if recorder, recorderErr := newUnityXFSNodeEventRecorder(opts.KubeConfigPath); recorderErr != nil {
+			log.Warnf("Unity XFS event recorder unavailable: %v", recorderErr)
+		} else {
+			s.eventRecorder = recorder
+		}
+	}
 	// Update the storage array list
 	runid := fmt.Sprintf("config-%d", 0)
 	ctx, log = setRunIDContext(ctx, runid)

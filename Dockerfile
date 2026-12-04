@@ -13,7 +13,6 @@
 
 ARG GOIMAGE
 ARG BASEIMAGE
-ARG VERSION="2.18.0"
 
 FROM $GOIMAGE AS builder
 ARG VERSION
@@ -25,6 +24,7 @@ RUN make build-binary IMAGE_VERSION=$VERSION
 
 FROM $BASEIMAGE AS final
 ARG VERSION
+ARG RELEASE
 
 COPY --from=builder /go/src/csi-unity /
 COPY scripts/run.sh /
@@ -36,7 +36,7 @@ LABEL vendor="Dell Technologies" \
       name="csi-unity" \
       summary="CSI Driver for Dell Unity XT" \
       description="CSI Driver for provisioning persistent storage from Dell Unity XT" \
-      release="1.18.0" \
+      release=$RELEASE \
       version=$VERSION \
       license="Apache-2.0"
 COPY licenses /licenses

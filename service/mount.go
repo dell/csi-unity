@@ -238,7 +238,12 @@ func publishNFS(ctx context.Context, req *csi.NodePublishVolumeRequest, exportPa
 	return nil
 }
 
-func stageVolume(ctx context.Context, req *csi.NodeStageVolumeRequest, stagingPath, symlinkPath string) error {
+func stageVolume(
+	ctx context.Context,
+	req *csi.NodeStageVolumeRequest,
+	stagingPath, symlinkPath string,
+	eventRecorder *unityXFSEventRecorder,
+) error {
 	rid, log := logging.GetRunidAndLogger(ctx)
 
 	volCap := req.GetVolumeCapability()
@@ -304,9 +309,29 @@ func stageVolume(ctx context.Context, req *csi.NodeStageVolumeRequest, stagingPa
 
 			if fs == "xfs" {
 				mntFlags = append(mntFlags, "nouuid")
+				currentFS, err := gofsutil.GetDiskFormat(ctx, sysDevice.FullPath)
+				if err != nil {
+					return status.Error(codes.Internal, csiutils.GetMessageWithRunID(rid, "could not determine existing disk format: %v", err))
+				}
+				if currentFS == "xfs" {
+					if err := validateUnityExistingXFS(
+						ctx,
+						sysDevice.FullPath,
+						currentFS,
+						id,
+						eventRecorder,
+						req.GetVolumeContext(),
+					); err != nil {
+						return err
+					}
+				}
 			}
 
-			if err := handleStageMount(ctx, mntFlags, sysDevice, fs, stagingPath); err != nil {
+			if err := handleStageMount(ctx, mntFlags, sysDevice, fs, stagingPath,
+				req.GetVolumeContext()[keyXFSFormatVersion], id, req.GetVolumeContext(), eventRecorder); err != nil {
+				if st, ok := status.FromError(err); ok {
+					return status.Error(st.Code(), csiutils.GetMessageWithRunID(rid, "Staging mount failed: %s", st.Message()))
+				}
 				return status.Error(codes.Internal, csiutils.GetMessageWithRunID(rid, "Staging mount failed: %v", err))
 			}
 		} else {
@@ -781,10 +806,30 @@ func mkfile(ctx context.Context, path string) (bool, error) {
 	return false, nil
 }
 
-func handleStageMount(ctx context.Context, mntFlags []string, sysDevice *Device, fs, stageTgt string) error {
-	rid, _ := logging.GetRunidAndLogger(ctx)
-	if err := gofsutil.FormatAndMount(ctx, sysDevice.FullPath, stageTgt, fs, mntFlags...); err != nil {
-		return status.Error(codes.Internal, csiutils.GetMessageWithRunID(rid, "error performing private mount: %v", err))
+func handleStageMount(
+	ctx context.Context,
+	mntFlags []string,
+	sysDevice *Device,
+	fs, stageTgt, xfsFormatVersion, volumeID string,
+	volumeContext map[string]string,
+	eventRecorder *unityXFSEventRecorder,
+) error {
+	options := append([]string(nil), mntFlags...)
+	if xfsFormatVersion != "" {
+		options = append(options, gofsutil.XFSFormatVersionPrefix+xfsFormatVersion)
+	}
+	formatCtx := context.WithValue(ctx, gofsutil.ContextKey(gofsutil.NoDiscard), gofsutil.NoDiscard)
+	result, err := formatAndMountWithResult(formatCtx, sysDevice.FullPath, stageTgt, fs, options...)
+	if err != nil {
+		mapped := mapUnityXFSFormatError(err, volumeID, fs)
+		if errors.Is(err, gofsutil.ErrXFSv4Unsupported) || errors.Is(err, gofsutil.ErrXFSCapabilityUnknown) {
+			emitUnityXFSWarning(ctx, eventRecorder, volumeContext, "XFSv4Unsupported", status.Convert(mapped).Message())
+		}
+		return mapped
+	}
+	if result != nil && result.Warning != nil {
+		emitUnityXFSWarning(ctx, eventRecorder, volumeContext, "XFSv4Deprecated",
+			fmt.Sprintf("XFS V4 deprecation: volume %s was created in V4 format (xfsFormatVersion:v4); V4 is deprecated; remove the setting to use V5", volumeID))
 	}
 	return nil
 }

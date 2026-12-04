@@ -209,6 +209,7 @@ func GetRunidAndLogger(ctx context.Context) (string, *logrus.Entry) {
 	return rid, nil
 }
 
+// GetRunidAndLoggerWrapper - Get runid and logger wrapper
 var GetRunidAndLoggerWrapper = func(ctx context.Context) (string, *logrus.Entry) {
 	return GetRunidAndLogger(ctx)
 }

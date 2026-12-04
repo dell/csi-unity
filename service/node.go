@@ -217,7 +217,7 @@ func (s *service) NodeStageVolume(
 
 	// Skip staging for Block devices
 	if !isBlock {
-		err = stageVolume(ctx, req, stagingPath, devicePath)
+		err = stageVolume(ctx, req, stagingPath, devicePath, s.eventRecorder)
 		if err != nil {
 			return nil, err
 		}

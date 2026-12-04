@@ -1,3 +1,11 @@
+:lock: **Important Notice**
+
+Starting with **Container Storage Module (CSM) 1.19**, the official GitHub repository is the [container-storage-modules](https://github.com/dell/container-storage-modules). The existing standalone GitHub repositories will be deprecated beginning with **CSM 1.21**.
+
+| Current repo location | Monorepo location |
+|----------------------|-------------------|
+| [csi-unity](https://github.com/dell/csi-unity) | `src/csi-unity` |
+
 <!--
  Copyright © 2019-2026 Dell Inc. or its subsidiaries. All Rights Reserved.
  
