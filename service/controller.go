@@ -49,6 +49,7 @@ const (
 	keyProtocol             = "protocol"
 	keyNasServer            = "nasServer"
 	keyHostIoSize           = "hostIoSize"
+	keyXFSFormatVersion     = "xfsFormatVersion"
 )
 
 // Constants used across module
@@ -100,6 +101,9 @@ func (s *service) CreateVolume(ctx context.Context, req *csi.CreateVolumeRequest
 	ctx, log, rid := GetRunidLog(ctx)
 	log.Debugf("Executing CreateVolume with args: %+v", logging.LogRequestFields(req))
 	params := req.GetParameters()
+	if err := validateUnityXFSFormatVersion(params[keyXFSFormatVersion]); err != nil {
+		return nil, status.Error(codes.InvalidArgument, csiutils.GetMessageWithRunID(rid, "%v", err))
+	}
 	arrayID := strings.ToLower(strings.TrimSpace(params[keyArrayID]))
 	if arrayID == "" {
 		return nil, status.Error(codes.InvalidArgument, csiutils.GetMessageWithRunID(rid, "ArrayId cannot be empty"))
@@ -152,6 +156,9 @@ func (s *service) CreateVolume(ctx context.Context, req *csi.CreateVolumeRequest
 			sourceVolID := volumeSource.VolumeId
 			log.Debugf("Cloning Volume: %s", sourceVolID)
 			resp, err := s.createVolumeClone(ctx, &crParams, sourceVolID, arrayID, contentSource, unity, preferredAccessibility)
+			if err == nil {
+				addUnityXFSFormatVersion(resp, params)
+			}
 			return resp, err
 		}
 
@@ -162,6 +169,9 @@ func (s *service) CreateVolume(ctx context.Context, req *csi.CreateVolumeRequest
 			log.Debugf("Create Volume from Snapshot: %s", snapshotID)
 
 			resp, err := s.createVolumeFromSnap(ctx, &crParams, snapshotID, arrayID, contentSource, unity, preferredAccessibility)
+			if err == nil {
+				addUnityXFSFormatVersion(resp, params)
+			}
 			return resp, err
 		}
 	}
@@ -198,7 +208,9 @@ func (s *service) CreateVolume(ctx context.Context, req *csi.CreateVolumeRequest
 			if int64(content.SizeTotal) /* #nosec G115 -- This is a false positive */ == size && content.NASServer.ID == nasServer && content.Pool.ID == storagePool {
 				log.Info("Filesystem exists in the requested state with same size, NAS server and storage pool")
 				filesystem.FileContent.SizeTotal -= AdditionalFilesystemSize
-				return csiutils.GetVolumeResponseFromFilesystem(filesystem, arrayID, protocol, preferredAccessibility), nil
+				resp := csiutils.GetVolumeResponseFromFilesystem(filesystem, arrayID, protocol, preferredAccessibility)
+				addUnityXFSFormatVersion(resp, params)
+				return resp, nil
 			}
 			log.Info("'Filesystem name' already exists and size/NAS server/storage pool is different")
 			return nil, status.Error(codes.AlreadyExists, csiutils.GetMessageWithRunID(rid, "'Filesystem name' already exists and size/NAS server/storage pool is different."))
@@ -222,6 +234,7 @@ func (s *service) CreateVolume(ctx context.Context, req *csi.CreateVolumeRequest
 		if resp != nil {
 			resp.FileContent.SizeTotal -= AdditionalFilesystemSize
 			filesystemResp := csiutils.GetVolumeResponseFromFilesystem(resp, arrayID, protocol, preferredAccessibility)
+			addUnityXFSFormatVersion(filesystemResp, params)
 			return filesystemResp, nil
 		}
 	} else {
@@ -255,7 +268,9 @@ func (s *service) CreateVolume(ctx context.Context, req *csi.CreateVolumeRequest
 			content := vol.VolumeContent
 			if int64(content.SizeTotal) /* #nosec G115 -- This is a false positive */ == size {
 				log.Info("Volume exists in the requested state with same size")
-				return csiutils.GetVolumeResponseFromVolume(vol, arrayID, protocol, preferredAccessibility), nil
+				resp := csiutils.GetVolumeResponseFromVolume(vol, arrayID, protocol, preferredAccessibility)
+				addUnityXFSFormatVersion(resp, params)
+				return resp, nil
 			}
 			log.Info("'Volume name' already exists and size is different")
 			return nil, status.Error(codes.AlreadyExists, csiutils.GetMessageWithRunID(rid, "'Volume name' already exists and size is different."))
@@ -270,6 +285,7 @@ func (s *service) CreateVolume(ctx context.Context, req *csi.CreateVolumeRequest
 		resp, err = unity.FindVolumeByName(ctx, volName)
 		if resp != nil {
 			volumeResp := csiutils.GetVolumeResponseFromVolume(resp, arrayID, protocol, preferredAccessibility)
+			addUnityXFSFormatVersion(volumeResp, params)
 			log.Debugf("CreateVolume successful for volid: [%s]", volumeResp.Volume.VolumeId)
 			return volumeResp, nil
 		}

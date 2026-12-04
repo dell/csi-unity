@@ -3069,3 +3069,61 @@ func TestControllerGetVolume(t *testing.T) {
 	_, err = testConf.service.ControllerGetVolume(ctx, req)
 	assert.NoError(t, err)
 }
+
+func TestCreateVolumeXFSFormatVersion(t *testing.T) {
+	for _, value := range []string{"V4", "v3", "5"} {
+		t.Run("rejects xfsFormatVersion="+value, func(t *testing.T) {
+			resp, err := testConf.service.CreateVolume(context.Background(), &csi.CreateVolumeRequest{
+				Name:       "xfs-volume",
+				Parameters: map[string]string{keyXFSFormatVersion: value, keyArrayID: "testarrayid"},
+			})
+			assert.Nil(t, resp)
+			assert.Equal(t, codes.InvalidArgument, status.Code(err))
+			assert.Contains(t, err.Error(), "invalid xfsFormatVersion")
+		})
+	}
+
+	arrayID := "xfsarrayid"
+	mockUnity := &gounitymocks.UnityClient{}
+	boolTrue := true
+	testConf.service.arrays.Store(arrayID, &StorageArrayConfig{ArrayID: arrayID, UnityClient: mockUnity, SkipCertificateValidation: &boolTrue, IsDefault: &boolTrue})
+	t.Cleanup(func() { testConf.service.arrays.Delete(arrayID) })
+	testConf.service.opts.AutoProbe = true
+
+	const size = 1024 * 1024 * 1024
+	volume := gounitytypes.Volume{VolumeContent: gounitytypes.VolumeContent{
+		ResourceID: "sv_1",
+		Name:       "xfs-volume",
+		SizeTotal:  size,
+		Wwn:        "6000ABC123456789",
+	}}
+	mockUnity.On("BasicSystemInfo", mock.Anything, mock.Anything).Return(nil)
+	mockUnity.On("FindVolumeByName", mock.Anything, "xfs-volume").Return(&volume, nil)
+
+	resp, err := testConf.service.CreateVolume(context.Background(), &csi.CreateVolumeRequest{
+		Name: "xfs-volume",
+		Parameters: map[string]string{
+			keyArrayID:           arrayID,
+			keyProtocol:          FC,
+			keyStoragePool:       "pool1",
+			keyXFSFormatVersion:  "v4",
+			unityPVNameKey:       "pv-1",
+			unityPVCNameKey:      "pvc-1",
+			unityPVCNamespaceKey: "ns-1",
+		},
+		CapacityRange: &csi.CapacityRange{RequiredBytes: size},
+		VolumeCapabilities: []*csi.VolumeCapability{{
+			AccessMode: &csi.VolumeCapability_AccessMode{Mode: csi.VolumeCapability_AccessMode_SINGLE_NODE_WRITER},
+			AccessType: &csi.VolumeCapability_Mount{Mount: &csi.VolumeCapability_MountVolume{FsType: "xfs"}},
+		}},
+	})
+
+	assert.NoError(t, err)
+	if assert.NotNil(t, resp) {
+		volumeContext := resp.GetVolume().GetVolumeContext()
+		assert.Equal(t, "v4", volumeContext[keyXFSFormatVersion])
+		assert.Equal(t, "pv-1", volumeContext[unityPVNameKey])
+		assert.Equal(t, "pvc-1", volumeContext[unityPVCNameKey])
+		assert.Equal(t, "ns-1", volumeContext[unityPVCNamespaceKey])
+	}
+}

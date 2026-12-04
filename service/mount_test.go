@@ -275,7 +275,7 @@ func TestStageVolume(t *testing.T) {
 	stageVolumePath := t.TempDir() + "/test/path"
 
 	// Case: stageVolume should return an error if device path is invalid
-	err := stageVolume(ctx, req, stagingPath, stageVolumePath)
+	err := stageVolume(ctx, req, stagingPath, stageVolumePath, nil)
 	assert.Error(t, err)
 
 	// Create a temporary directory for a mock device node
@@ -302,23 +302,23 @@ func TestStageVolume(t *testing.T) {
 	gofsutil.UseMockFS()
 
 	// Case: Successful stageVolume execution
-	err = stageVolume(ctx, req, stagingPath, tempDevice)
+	err = stageVolume(ctx, req, stagingPath, tempDevice, nil)
 	assert.NoError(t, err)
 
 	// Case: Induce an error in gofsutil.GetMounts and validate error handling
 	gofsutil.GOFSMock.InduceGetMountsError = true
-	err = stageVolume(ctx, req, stagingPath, tempDevice)
+	err = stageVolume(ctx, req, stagingPath, tempDevice, nil)
 	assert.Error(t, err)
 	gofsutil.GOFSMock.InduceGetMountsError = false
 
 	// Case: Device is mounted but no path specified
 	gofsutil.GOFSMockMounts = []gofsutil.Info{{Device: tempDevice}}
-	err = stageVolume(ctx, req, stagingPath, tempDevice)
+	err = stageVolume(ctx, req, stagingPath, tempDevice, nil)
 	assert.Error(t, err)
 
 	// Case: Device is already mounted at stagingPath
 	gofsutil.GOFSMockMounts = []gofsutil.Info{{Device: tempDevice, Path: stagingPath}}
-	err = stageVolume(ctx, req, stagingPath, tempDevice)
+	err = stageVolume(ctx, req, stagingPath, tempDevice, nil)
 	assert.Error(t, err)
 
 	// Case: Staging path exists but is not mounted anywhere
@@ -327,17 +327,17 @@ func TestStageVolume(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to create staging path: %v", err)
 	}
-	err = stageVolume(ctx, req, stagingPath, tempDevice)
+	err = stageVolume(ctx, req, stagingPath, tempDevice, nil)
 	assert.NoError(t, err)
 
 	// Case: Staging path exists and is mounted by a different device
 	gofsutil.GOFSMockMounts = []gofsutil.Info{{Device: "/dev/differentDevice", Path: stagingPath}}
-	err = stageVolume(ctx, req, stagingPath, tempDevice)
+	err = stageVolume(ctx, req, stagingPath, tempDevice, nil)
 	assert.Error(t, err)
 
 	// Case: FS Type defaults to ext4 when not provided
 	req.VolumeCapability.AccessType.(*csi.VolumeCapability_Mount).Mount.FsType = ""
-	err = stageVolume(ctx, req, stagingPath, tempDevice)
+	err = stageVolume(ctx, req, stagingPath, tempDevice, nil)
 	assert.Error(t, err)
 }
 
@@ -781,12 +781,12 @@ func TestHandleStageMount(t *testing.T) {
 
 	// Override gofsutil.FormatAndMount to simulate success.
 	gofsutil.UseMockFS()
-	err = handleStageMount(ctx, []string{"flag1"}, dummyDevice, "ext4", tmpDir)
+	err = handleStageMount(ctx, []string{"flag1"}, dummyDevice, "ext4", tmpDir, "", "test-volume", nil, nil)
 	assert.NoError(t, err)
 
 	// Override to simulate a failure.
 	gofsutil.GOFSMock.InduceBindMountError = true
-	err = handleStageMount(ctx, []string{"flag1"}, dummyDevice, "ext4", tmpDir)
+	err = handleStageMount(ctx, []string{"flag1"}, dummyDevice, "ext4", tmpDir, "", "test-volume", nil, nil)
 	assert.Error(t, err)
 	gofsutil.GOFSMock.InduceBindMountError = false
 }

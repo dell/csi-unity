@@ -1,7 +1,7 @@
 # Copyright © 2026 Dell Inc. or its subsidiaries. All Rights Reserved.
 #
 # Dell Technologies, Dell and other trademarks are trademarks of Dell Inc.
-# or its subsidiaries. Other trademarks may be trademarks of their respective 
+# or its subsidiaries. Other trademarks may be trademarks of their respective
 # owners.
 
 include images.mk
@@ -33,11 +33,7 @@ build-binary:
 	CGO_ENABLED=0 GOOS=linux GO111MODULE=on go build -ldflags $(LDFLAGS) -mod=vendor .
 
 unit-test:
-	go clean -cache
-	@for pkg in $(UNIT_TESTED_PACKAGES); do \
-  		echo "****** go test -v -short -race -count=1 -cover -coverprofile cover.out $$pkg ******"; \
-		go test -v -short -race -count=1 -cover -coverprofile cover.out $$pkg; \
-	done
+	@bash -c 'eval "$$(cd ../.. && tools/get-project-ci-params.sh csi-unity)"; GITHUB_OUTPUT=/dev/null ../../.github/actions/go-code-tester/entrypoint.sh "$$CODE_COVERAGE_TARGET" "." "$$SKIP_LIST" "true" "$$SKIP_TEST" "$$RUN_TEST" "$$EXCLUDE_DIRECTORIES"'
 
 # Integration tests using Godog. Populate env.sh with the hardware parameters
 integration-test:
